@@ -4,6 +4,7 @@ The database uses Windows-style backslash paths. DataLayout converts them
 to a real path inside the matching data/ sub-folder.
 """
 import os
+import shutil
 import sys
 import unicodedata
 from pathlib import Path
@@ -14,13 +15,25 @@ from config import Config
 RESOURCE_ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 
 
+def packaged_root(exe, platform, home):
+    """Folder for the writable files of a packaged app."""
+    # macOS: <folder>/GamebaseST.app/Contents/MacOS/GamebaseST
+    if platform != "darwin" or exe.parents[2].suffix != ".app":
+        return exe.parent
+    beside = exe.parents[3]
+    if any((beside / name).is_file() for name in ("config.json", "atarist.sqlite3")):
+        return beside  # an existing setup next to the app stays there
+    # macOS may run a downloaded app from a read-only copy, so a new setup cannot live beside it
+    return home / "Library" / "Application Support" / "GamebaseST"
+
+
 def _app_root():
     """Folder holding the writable files (database, config.json, data/)."""
     if not getattr(sys, "frozen", False):
         return Path(__file__).resolve().parent
-    exe = Path(sys.executable).resolve()
-    # macOS: <folder>/GamebaseST.app/Contents/MacOS/GamebaseST -> <folder>
-    return exe.parents[3] if sys.platform == "darwin" and exe.parents[2].suffix == ".app" else exe.parent
+    root = packaged_root(Path(sys.executable).resolve(), sys.platform, Path.home())
+    root.mkdir(parents=True, exist_ok=True)
+    return root
 
 
 PROJECT_ROOT = _app_root()
@@ -67,6 +80,13 @@ class DataLayout:
         """Look for the zips in another folder and remember it in config.json."""
         self.sources = Path(sources).expanduser()
         Config(self.config_file).set("sources_dir", str(self.sources))
+
+    def ensure_hatari_config(self):
+        """Copy the atari_keys shipped with the app into the data folder; never overwrites."""
+        shipped = RESOURCE_ROOT / "data" / "hatari" / "atari_keys"
+        if not self.hatari_config.exists() and shipped.is_file():
+            self.hatari_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(shipped, self.hatari_config)
 
     @property
     def all_dirs(self):

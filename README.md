@@ -61,6 +61,12 @@ Run the app:
 python gamebaseST.py
 ```
 
+## Where the files are
+
+When you run from source, or use the Windows or Linux download, `config.json`, `atarist.sqlite3`, `sources/` and `data/` are next to the app. Below, "next to the app" means this folder.
+
+The macOS app keeps them in `~/Library/Application Support/GamebaseST` (in Finder: **Go > Go to Folder…**). If it already finds `config.json` or `atarist.sqlite3` next to the app, it keeps using that folder. You can choose other data and sources folders in the *Populate folders* window; the database and `config.json` stay put. Put `tos.img` in the `hatari/` folder inside your data folder. macOS may ask permission for a data folder in Documents, Desktop, Downloads or on an external drive.
+
 ## Populating the folders
 
 The app finds files under a **data folder** (default `./data` next to the app). Its layout is:
@@ -149,7 +155,7 @@ This builds with PyInstaller into `dist/`, and copies `data/hatari` next to the 
 
 ### Downloads and first launch (code signing)
 
-Each GitHub release has a build for Windows, macOS and Linux, produced by the GitHub Actions workflow in `.github/workflows/build.yml` whenever a release is published. Unzip the archive and keep the `data/` folder next to the app. The app writes `atarist.sqlite3` there when you first populate.
+Each GitHub release has a build for Windows, macOS and Linux, produced by the GitHub Actions workflow in `.github/workflows/build.yml` whenever a release is published. On Windows and Linux, unzip the archive and keep the `data/` folder next to the app. The macOS app can be moved anywhere; see *Where the files are*.
 
 The builds are **not code signed**. Signing needs a paid Apple Developer account (macOS) or a code-signing certificate (Windows), which this hobby project does not have. Your OS will therefore warn you the first time. The app is safe to run if you downloaded it from this repository's releases; the steps below get past the warning:
 

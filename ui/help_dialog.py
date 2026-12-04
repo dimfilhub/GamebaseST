@@ -7,7 +7,7 @@ from data_layout import RESOURCE_ROOT
 from ui.style import BACKGROUND_COLOR
 
 # README sections shown in the help window, in order.
-SECTIONS = ("1. Get the source zips", "What the app does", "Using the app", "Settings")
+SECTIONS = ("1. Get the source zips", "Where the files are", "What the app does", "Using the app", "Settings")
 TITLES = {"1. Get the source zips": "Where to get the game files"}
 FALLBACK = "The README.md file could not be found."
 

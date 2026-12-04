@@ -26,7 +26,7 @@ from ui.title_bar import TitleBar
 from update_check import UpdateChecker
 
 APP_NAME = "GamebaseST Browser and Player"
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".bmp"}
 
 

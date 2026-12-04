@@ -13,6 +13,7 @@ class DataAudit:
         layout = self.layout
         for d in layout.all_dirs:
             d.mkdir(parents=True, exist_ok=True)
+        layout.ensure_hatari_config()
         for _ga_id, kind, value in self.repo.referenced_paths():
             p = layout.resolver_for(kind)(value)
             # Skip deep HardDisk trees; they are created on demand.

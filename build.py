@@ -1,7 +1,7 @@
 """Build a standalone executable for the current OS with PyInstaller (run: python build.py).
 
 Needs: pip install pyinstaller pillow
-The data/hatari folder is copied next to the app; the database is converted from the user's
+atari_keys is bundled in the app (Windows/Linux also get the data/hatari folder next to it); the database is converted from the user's
 source zips, and the (large) game data folder is chosen by the user in Settings, or placed next to the app as data/.
 """
 import plistlib
@@ -25,6 +25,7 @@ args = [
     "--add-data", f"images{separator}images",
     "--add-data", f"launcher{separator}launcher",
     "--add-data", f"README.md{separator}.",
+    "--add-data", f"data/hatari/atari_keys{separator}data/hatari",
 ]
 # App icon: .ico on Windows, .icns on macOS (Linux binaries cannot embed one).
 Path("build").mkdir(exist_ok=True)
@@ -45,6 +46,7 @@ if sys.platform == "darwin":
     plist_path.write_bytes(plistlib.dumps(plist))
     subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app)], check=True)
 
-# Ship the Hatari config/TOS next to the app, where DataLayout looks for them.
-dist = Path("dist")
-shutil.copytree("data/hatari", dist / "data" / "hatari", dirs_exist_ok=True)
+# Windows/Linux: ship the Hatari config/TOS next to the app, where DataLayout looks for them.
+# macOS keeps its files in ~/Library/Application Support instead (see data_layout.packaged_root).
+if sys.platform != "darwin":
+    shutil.copytree("data/hatari", Path("dist") / "data" / "hatari", dirs_exist_ok=True)

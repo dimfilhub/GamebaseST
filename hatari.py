@@ -132,6 +132,7 @@ class HatariLauncher:
     def _config_with_keys(self, keys):
         """Hatari config with `keys` applied to [Joystick1]. A copy is written to the cache
         so the user's atari_keys file stays untouched."""
+        self.layout.ensure_hatari_config()
         src = self.layout.hatari_config
         if keys == DEFAULT_JOYSTICK_KEYS or not src.is_file():
             return src

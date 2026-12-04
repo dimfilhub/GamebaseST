@@ -121,6 +121,7 @@ class StandaloneBuilder:
             for d in disks:
                 shutil.copy2(d, payload / "disks" / d.name)
             shutil.copy2(tos_image, payload / "tos.img")
+            self.layout.ensure_hatari_config()
             cfg = self.layout.hatari_config
             (payload / "hatari.cfg").write_text(
                 config_with_keys(cfg, keys) if cfg.is_file() else "",
