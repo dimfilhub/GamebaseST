@@ -20,9 +20,10 @@ class DataAudit:
                 p.parent.mkdir(parents=True, exist_ok=True)
 
     def needs_populating(self):
-        """Create the folder tree; True if there are no game files yet. Raises OSError."""
+        """Create the folder tree; True if the database or the game files are missing. Raises OSError."""
         self.make_folders()
-        return not any(p.is_file() for p in self.layout.games.rglob("*"))
+        return (not self.layout.db_path.is_file()
+                or not any(p.is_file() for p in self.layout.games.rglob("*")))
 
     def missing(self, limit=None):
         """Yield (GA_Id, kind, path) for referenced files not present on disk."""

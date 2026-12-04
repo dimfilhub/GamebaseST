@@ -4,6 +4,8 @@
 /sources/
 /dist/
 /atarist.mdb
+/atarist.sqlite3
+/atarist.sqlite3.bak
 __pycache__/
 /data/hatari/tos.img
 /config.json

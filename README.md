@@ -1,8 +1,8 @@
 # GamebaseST Browser and Player
 
-GamebaseST Browser and Player is a desktop browser and player for the **GameBase ST** collection of Atari ST games. It reads the bundled game database (`atarist.sqlite3` converted from original mdb file for easier access), shows each game's metadata, screenshot, cover, music and extras (manuals, maps, hints, box scans…), and launches games in the [Hatari](https://hatari.tuxfamily.org/) emulator with one click.
+GamebaseST Browser and Player is a desktop browser and player for the **GameBase ST** collection of Atari ST games. It converts the GameBase ST database from your source zips into `atarist.sqlite3`, shows each game's metadata, screenshot, cover, music and extras (manuals, maps, hints, box scans…), and launches games in the [Hatari](https://hatari.tuxfamily.org/) emulator with one click.
 
-The app does not ship the game files. You supply the GameBase ST source zips, and the app extracts them into a `data/` folder.
+The app does not ship the game files or the database. You supply the GameBase ST source zips, and the app extracts them into a `data/` folder.
 
 ## What the app does
 
@@ -50,6 +50,7 @@ The app does not ship the game files. You supply the GameBase ST source zips, an
 ## Requirements
 
 - Python 3 with Tk (the standard `tkinter`)
+- [access-parser](https://github.com/ClarotyICS/access_parser) to read the database,
 - [Pillow](https://python-pillow.org/) and [PyInstaller](https://pyinstaller.org/) (`pip install -r requirements.txt`). PyInstaller is only needed for *Create standalone app…* and for building the app.
 - [Hatari](https://hatari.tuxfamily.org/) to launch games. Browsing works without it.
 - A TOS image saved as `data/hatari/tos.img`. The repository does not include one, because TOS is copyrighted: supply your own dump of an Atari ST ROM, or use the free [EmuTOS](https://emutos.sourceforge.io/). **TOS 1.04 (Rev. 2) is recommended** for the best game compatibility. The `data/hatari/atari_keys` Hatari config is included.
@@ -78,12 +79,15 @@ data/
 
 ### 1. Get the source zips
 
-The app does not include the game files, so you must download them first. At minimum you need `GAMES-ST.zip` (the games); `Screenshots (all).zip`, `MUSIC.zip` and the `Extras` zips are optional but fill in the previews and extras. Download the GameBase ST zips from the GameBase ST project on the AtariAge forum: <https://forums.atariage.com/topic/320777-gamebase-st/>. All credit for the GameBase ST data and files goes to that project and its contributors.
+**Tested database version:** the app is tested with `Atari ST(Update#2).zip` (`Atari ST.mdb` dated 29 October 2022). Other versions are converted too, with a warning that some details may be missing.
+
+The app does not include the game files, so you must download them first. At minimum you need the database zip (the one holding `Atari ST.mdb`, such as `Atari ST(Update#2).zip`) and `GAMES-ST.zip` (the games); `Screenshots (all).zip`, `MUSIC.zip` and the `Extras` zips are optional but fill in the previews and extras. Download the GameBase ST zips from the GameBase ST project on the AtariAge forum: <https://forums.atariage.com/topic/320777-gamebase-st/>. All credit for the GameBase ST data and files goes to that project and its contributors.
 
 Put them in the **sources folder** (default `./sources`):
 
 | Zip | Extracted to |
 | --- | --- |
+| `Atari ST(...).zip` (any zip holding `Atari ST.mdb`) | converted to `atarist.sqlite3` next to the app |
 | `GAMES-ST.zip` | `data/games/ST` |
 | `GAMES-Automation.zip` | `data/games/Automation` |
 | `GAMES-DBUG.zip` | `data/games/DBUG` |
@@ -95,7 +99,9 @@ Put them in the **sources folder** (default `./sources`):
 | `EXTRAS-HDOLD.zip` | `data/extras_runnable/HDOLD` |
 | `EXTRAS-stx(oldpack).zip` | `data/extras_runnable/STX` |
 
-You don't need every zip. Missing ones are skipped, and the related files show up as missing in the app.
+The database is converted once, and again only when the zip holds a different version; the previous one is kept as `atarist.sqlite3.bak`. A version that has not been tested is still converted, with a warning. Maintainers can check a new release with `python tools/verify_mdb.py "Atari ST.mdb"` (needs mdbtools).
+
+You don't need every file zip. Missing ones are skipped, and the related files show up as missing in the app.
 
 ### 2. Extract them
 
@@ -115,7 +121,7 @@ python data_audit.py           # just create the folder tree
 
 Re-running is safe. Files that already exist with the same size are skipped, and unsafe zip paths are ignored.
 
-At startup, if `data/games` holds no files, the app opens the *Populate folders* window.
+At startup, if the database or the game files are missing, the app opens the *Populate folders* window.
 
 Names are matched case-insensitively and ignore macOS/Windows Unicode differences, so a collection extracted on one OS works on another.
 
@@ -139,11 +145,11 @@ pip install pyinstaller pillow
 python build.py
 ```
 
-This builds with PyInstaller into `dist/`, and copies `atarist.sqlite3` and `data/hatari` next to the app. The large game data is not bundled. Choose its folder in Settings, or place it next to the app as `data/`.
+This builds with PyInstaller into `dist/`, and copies `data/hatari` next to the app. The database and the large game data are not bundled. Choose its folder in Settings, or place it next to the app as `data/`.
 
 ### Downloads and first launch (code signing)
 
-Each GitHub release has a build for Windows, macOS and Linux, produced by the GitHub Actions workflow in `.github/workflows/build.yml` whenever a release is published. Unzip the archive and keep `atarist.sqlite3` and the `data/` folder next to the app.
+Each GitHub release has a build for Windows, macOS and Linux, produced by the GitHub Actions workflow in `.github/workflows/build.yml` whenever a release is published. Unzip the archive and keep the `data/` folder next to the app. The app writes `atarist.sqlite3` there when you first populate.
 
 The builds are **not code signed**. Signing needs a paid Apple Developer account (macOS) or a code-signing certificate (Windows), which this hobby project does not have. Your OS will therefore warn you the first time. The app is safe to run if you downloaded it from this repository's releases; the steps below get past the warning:
 

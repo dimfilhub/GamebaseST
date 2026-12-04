@@ -1,5 +1,8 @@
 """All SQL access to atarist.sqlite3."""
+import os
+import shutil
 import sqlite3
+from pathlib import Path
 
 from models import Extra, Game, GameDetails
 
@@ -37,12 +40,33 @@ WHERE g.GA_Id = ?
 
 class GameRepository:
     def __init__(self, db_path):
-        self.conn = sqlite3.connect(db_path)
+        self.db_path = Path(db_path)
+        self.conn = None
+        self._open()
+
+    def _open(self):
+        # no database yet: connecting would create an empty file, so stay unconnected
+        if self.db_path.is_file():
+            self.conn = sqlite3.connect(self.db_path)
 
     def close(self):
-        self.conn.close()
+        if self.conn:
+            self.conn.close()
+            self.conn = None
+
+    def install(self, new_file):
+        """Replace the database with `new_file`, keeping the old one as <name>.bak."""
+        self.close()  # Windows cannot replace an open file
+        try:
+            if self.db_path.is_file():
+                shutil.copy2(self.db_path, f"{self.db_path}.bak")
+            os.replace(new_file, self.db_path)
+        finally:
+            self._open()
 
     def list_games(self):
+        if not self.conn:
+            return []
         return [Game(*row) for row in self.conn.execute(LIST_SQL)]
 
     def details(self, ga_id):
@@ -68,6 +92,8 @@ class GameRepository:
 
     def referenced_paths(self):
         """Yield (GA_Id, kind, raw_db_path) for every file the DB references."""
+        if not self.conn:
+            return
         for ga_id, fn, sc, snd in self.conn.execute(
                 "SELECT GA_Id, Filename, ScrnshotFilename, SidFilename FROM Games"):
             yield ga_id, "game", fn

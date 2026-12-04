@@ -116,7 +116,7 @@ class App(tk.Tk):
                        on_populate=self.open_populate, locator=self.locator)
 
     def open_populate(self):
-        PopulateDialog(self, self.layout, on_populated=self.refresh_games)
+        PopulateDialog(self, self.layout, self.repo, on_populated=self.refresh_games)
 
     def refresh_games(self):
         self.game_list.reload(self.repo.list_games())

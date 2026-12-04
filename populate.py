@@ -83,4 +83,19 @@ class Populator:
 
 
 if __name__ == "__main__":
-    Populator(DataLayout()).run(dry="--dry-run" in sys.argv)
+    # imported here: only the command line needs them at this level
+    from mdb_database import find_mdb, update_database
+    from repository import GameRepository
+
+    _layout, _dry = DataLayout(), "--dry-run" in sys.argv
+    _populator = Populator(_layout)
+    _mdb = find_mdb(_layout.sources, skip=_populator.plan)
+    if not _mdb:
+        print("missing: game database (the zip holding Atari ST.mdb)")
+    elif _dry:
+        print(f"{_mdb[0].name}: would convert the game database")
+    else:
+        _changed, _tested = update_database(GameRepository(_layout.db_path), *_mdb)
+        print(f"{_mdb[0].name}: database {'converted' if _changed else 'already up to date'}"
+              + ("" if _tested else " (untested version, some details may be missing)"))
+    _populator.run(dry=_dry)

@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 
 from data_audit import DataAudit
+from mdb_database import TESTED_VERSION, DatabaseError, find_mdb, update_database
 from ui.style import BACKGROUND_COLOR, ERROR_COLOR, DefaultButton
 from populate import Populator
 from repository import GameRepository
@@ -26,18 +27,19 @@ CONTENTS = {  # what the user gets from each zip in Populator.plan
 class PopulateDialog(tk.Toplevel):
     """Three steps: get the source zips, choose the data folder, extract."""
 
-    def __init__(self, parent, layout, on_populated=None):
+    def __init__(self, parent, layout, repo, on_populated=None):
         super().__init__(parent)
         self.title("Populate folders")
         self.configure(background=BACKGROUND_COLOR)
-        self.geometry("720x640")
+        self.geometry("720x680")
         self.minsize(620, 560)
         self.transient(parent)
-        self.layout = layout
+        self.layout, self.repo = layout, repo
         self.on_populated = on_populated
         self.events = queue.Queue()  # (callable, args) from the worker thread
         self.busy = False
         self.found = []
+        self.mdb = None  # (zip path, member) of the game database in the sources
 
         body = ttk.Frame(self, padding=12)
         body.pack(fill="both", expand=True)
@@ -50,11 +52,13 @@ class PopulateDialog(tk.Toplevel):
         link = ttk.Label(body, text=SOURCES_URL, foreground="#0645ad", cursor="hand2")
         link.pack(anchor="w", pady=(0, 6))
         link.bind("<Button-1>", lambda _e: webbrowser.open(SOURCES_URL))
+        ttk.Label(body, text=f"The app is tested with {TESTED_VERSION}.", wraplength=680,
+                  justify="left").pack(anchor="w", pady=(0, 6))
         self.sources_var = tk.StringVar(self)
         self.sources_btn = self._folder_row(body, "Zips are in", self.sources_var, self.choose_sources)
         self.summary = ttk.Label(body)
         self.summary.pack(side="bottom", anchor="w", pady=(2, 0))
-        self.table = ttk.Treeview(body, columns=("zip", "status"), selectmode="none", height=10)
+        self.table = ttk.Treeview(body, columns=("zip", "status"), selectmode="none", height=11)
         for column, text, width in (("#0", "Contents", 230), ("zip", "Zip file", 200),
                                     ("status", "Status", 220)):
             self.table.heading(column, text=text, anchor="w")
@@ -115,6 +119,16 @@ class PopulateDialog(tk.Toplevel):
         populator = Populator(self.layout)
         self.found, _missing, broken, extra = populator.check_sources()
         self.table.delete(*self.table.get_children())
+        self.mdb = find_mdb(self.layout.sources, skip=populator.plan)
+        if self.mdb:
+            extra = [n for n in extra if n != self.mdb[0].name]
+            zip_name, status, problem = self.mdb[0].name, "Ready to convert", False
+        elif self.layout.db_path.is_file():
+            zip_name, status, problem = "Atari ST….zip", "Already installed", False
+        else:
+            zip_name, status, problem = "Atari ST….zip", "Missing (needed to play)", True
+        self.table.insert("", "end", iid="database", text="Game database",
+                          values=(zip_name, status), tags=("problem",) if problem else ())
         for name in populator.plan:
             if name in self.found:
                 status, problem = "Ready to extract", False
@@ -126,11 +140,12 @@ class PopulateDialog(tk.Toplevel):
                 status, problem = "Missing (optional)", False
             self.table.insert("", "end", iid=name, text=CONTENTS.get(name, name),
                               values=(name, status), tags=("problem",) if problem else ())
-        summary = f"{len(self.found)} of {len(populator.plan)} zips ready."
+        summary = (f"{len(self.found) + bool(self.mdb)} of {len(populator.plan) + 1} "
+                   "zips ready.")
         if extra:
             summary += f" Ignored: {', '.join(extra)}"
         self.summary.configure(text=summary)
-        self.extract_btn.set_enabled(bool(self.found) and not self.busy)
+        self.extract_btn.set_enabled(bool(self.found or self.mdb) and not self.busy)
 
     def _report_data(self):
         self.data_var.set(str(self.layout.data))
@@ -148,7 +163,7 @@ class PopulateDialog(tk.Toplevel):
         self.busy = busy
         for button in (self.sources_btn, self.data_btn):
             button.state(["disabled" if busy else "!disabled"])
-        self.extract_btn.set_enabled(not busy and bool(self.found))
+        self.extract_btn.set_enabled(not busy and bool(self.found or self.mdb))
 
     def _drain(self):
         while not self.events.empty():
@@ -162,10 +177,28 @@ class PopulateDialog(tk.Toplevel):
         if self.on_populated:
             self.on_populated()
 
+    def _convert_database(self):
+        """Returns the text to add to the final message. Runs on the Tk thread (about a second),
+        because the app's database connection belongs to it."""
+        self._set_status("database", "Converting…")
+        self.update_idletasks()
+        try:
+            changed, tested = update_database(self.repo, *self.mdb)
+        except DatabaseError as e:
+            self._set_status("database", "Failed", True)
+            kept = " The previous database is still in use." if self.repo.conn else ""
+            return f" The database could not be converted: {e}.{kept}"
+        self._set_status("database", "Done" if changed else "Already up to date")
+        if changed and self.on_populated:
+            self.on_populated()
+        return "" if tested else (" This database version has not been tested. "
+                                  "Some details may be missing.")
+
     def populate(self):
         self._set_busy(True)
         self.status.configure(text="Extracting. This can take several minutes.")
         names = list(self.found)
+        note = self._convert_database() if self.mdb else ""
 
         def post(call, *args):
             self.events.put((call, args))
@@ -194,6 +227,6 @@ class PopulateDialog(tk.Toplevel):
                     text += f" Skipped {len(warnings)} unsafe file path(s)."
             except Exception as e:  # report in the window instead of dying silently
                 text = f"Could not extract: {e}"
-            post(self._finish, text)
+            post(self._finish, text + note)
 
         threading.Thread(target=work, daemon=True).start()
