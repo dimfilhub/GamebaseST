@@ -5,75 +5,101 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 
 from data_audit import DataAudit
-from ui.style import BACKGROUND_COLOR
+from ui.style import BACKGROUND_COLOR, ERROR_COLOR, DefaultButton
 from populate import Populator
+from repository import GameRepository
 
 
 SOURCES_URL = "https://forums.atariage.com/topic/320777-gamebase-st/"
-SOURCES_CREDIT = ("The source zips needed here can be found in the GameBase ST project on the "
-                  "AtariAge forum. All credit for the GameBase ST data and files goes to the "
-                  "GameBase ST project and its contributors there.")
+SOURCES_CREDIT = ("Download them from the GameBase ST project on the AtariAge forum. All credit for "
+                  "the data and files goes to that project and its contributors.")
+REQUIRED = "GAMES-ST.zip"
+CONTENTS = {  # what the user gets from each zip in Populator.plan
+    "GAMES-ST.zip": "Games", "GAMES-Automation.zip": "Automation compilations",
+    "GAMES-DBUG.zip": "D-Bug compilations", "Screenshots (all).zip": "Screenshots",
+    "MUSIC.zip": "Music", "Extras.zip": "Maps, box scans and other extras",
+    "Extras-Instructions.zip": "Instructions", "Extras-HardDisk.zip": "Hard disk versions",
+    "EXTRAS-HDOLD.zip": "Older hard disk versions", "EXTRAS-stx(oldpack).zip": "STX disk images",
+}
 
 
 class PopulateDialog(tk.Toplevel):
-    """Create the data/ folder tree and extract sources/*.zip into it."""
+    """Three steps: get the source zips, choose the data folder, extract."""
 
-    def __init__(self, parent, layout, repo, on_populated=None):
+    def __init__(self, parent, layout, on_populated=None):
         super().__init__(parent)
         self.title("Populate folders")
         self.configure(background=BACKGROUND_COLOR)
-        self.geometry("700x480")
+        self.geometry("720x640")
+        self.minsize(620, 560)
         self.transient(parent)
-        self.layout, self.repo = layout, repo
-        self.lines = queue.Queue()
-        self.busy = False
+        self.layout = layout
         self.on_populated = on_populated
-        self._populating = False
+        self.events = queue.Queue()  # (callable, args) from the worker thread
+        self.busy = False
+        self.found = []
 
-        bar = ttk.Frame(self, padding=8)
-        bar.pack(side="bottom", fill="x")  # packed first so it stays visible at the bottom
-        ttk.Button(bar, text="Close", command=self.destroy).pack(side="right")
+        body = ttk.Frame(self, padding=12)
+        body.pack(fill="both", expand=True)
+        # Steps 2 and 3 are packed from the bottom first, so a small window shrinks only the table.
+        bottom = ttk.Frame(body)
+        bottom.pack(side="bottom", fill="x")
 
-        paths = ttk.Frame(self, padding=(8, 0))
-        paths.pack(fill="x")
-        paths.columnconfigure(1, weight=1)
-        self.data_var = tk.StringVar(value=str(layout.data))
-        self.sources_var = tk.StringVar(value=str(layout.sources))
-        for row, (label, var, pick) in enumerate([
-                ("Data folder:", self.data_var, self.choose_data),
-                ("Sources folder:", self.sources_var, self.choose_sources)]):
-            ttk.Label(paths, text=label).grid(row=row, column=0, sticky="w", pady=2)
-            ttk.Entry(paths, textvariable=var, state="readonly").grid(
-                row=row, column=1, sticky="ew", padx=6)
-            ttk.Button(paths, text="Browse…", command=pick).grid(row=row, column=2)
-        self.create_btn = ttk.Button(paths, text="Create Folder Structure",
-                                     command=self.create_folders)
-        self.create_btn.grid(row=0, column=3, sticky="ew", padx=(6, 0))
-        self.populate_btn = ttk.Button(paths, text="Populate folders", command=self.populate)
-        self.populate_btn.grid(row=1, column=3, sticky="ew", padx=(6, 0))
-        credit = ttk.Frame(self, padding=(8, 6, 8, 0))
-        credit.pack(fill="x")
-        ttk.Label(credit, text=SOURCES_CREDIT, wraplength=660, justify="left").pack(anchor="w")
-        link = ttk.Label(credit, text=SOURCES_URL, foreground="#0645ad", cursor="hand2")
-        link.pack(anchor="w")
+        self._heading(body, "1. Get the source zips")
+        ttk.Label(body, text=SOURCES_CREDIT, wraplength=680, justify="left").pack(anchor="w")
+        link = ttk.Label(body, text=SOURCES_URL, foreground="#0645ad", cursor="hand2")
+        link.pack(anchor="w", pady=(0, 6))
         link.bind("<Button-1>", lambda _e: webbrowser.open(SOURCES_URL))
-        frame = ttk.Frame(self, padding=8)
-        frame.pack(fill="both", expand=True)
-        self.log = tk.Text(frame, state="disabled", wrap="word")
-        sb = ttk.Scrollbar(frame, command=self.log.yview)
-        self.log.configure(yscrollcommand=sb.set)
-        sb.pack(side="right", fill="y")
-        self.log.pack(side="left", fill="both", expand=True)
+        self.sources_var = tk.StringVar(self)
+        self.sources_btn = self._folder_row(body, "Zips are in", self.sources_var, self.choose_sources)
+        self.summary = ttk.Label(body)
+        self.summary.pack(side="bottom", anchor="w", pady=(2, 0))
+        self.table = ttk.Treeview(body, columns=("zip", "status"), selectmode="none", height=10)
+        for column, text, width in (("#0", "Contents", 230), ("zip", "Zip file", 200),
+                                    ("status", "Status", 220)):
+            self.table.heading(column, text=text, anchor="w")
+            self.table.column(column, width=width)
+        self.table.tag_configure("problem", foreground=ERROR_COLOR)
+        self.table.pack(fill="both", expand=True, pady=(6, 0))
+
+        self._heading(bottom, "2. Choose the data folder")
+        self.data_var = tk.StringVar(self)
+        self.data_btn = self._folder_row(bottom, "Extract into", self.data_var, self.choose_data)
+        ttk.Label(bottom, text="The app reads games from this folder from now on.").pack(anchor="w")
+
+        self._heading(bottom, "3. Extract")
+        self.extract_btn = DefaultButton(bottom, text="Extract zips", command=self.populate)
+        self.extract_btn.pack(anchor="w")
+        self.status = ttk.Label(bottom, wraplength=680, justify="left")
+        self.status.pack(anchor="w", pady=(6, 0))
+        ttk.Button(bottom, text="Close", command=self.destroy).pack(side="right")
+
+        self.bind("<Escape>", lambda _e: self.destroy())
         self.after(100, self._drain)
         self.report_sources()
+        self._report_data()
+
+    @staticmethod
+    def _heading(parent, text):
+        ttk.Label(parent, text=text, font=("Helvetica", 15, "bold")).pack(anchor="w", pady=(8, 4))
+
+    @staticmethod
+    def _folder_row(parent, label, var, pick):
+        row = ttk.Frame(parent)
+        row.pack(fill="x")
+        ttk.Label(row, text=label, width=12).pack(side="left")
+        button = ttk.Button(row, text="Browse…", command=pick)
+        button.pack(side="right")
+        ttk.Entry(row, textvariable=var, state="readonly").pack(side="left", fill="x", expand=True,
+                                                                padx=(0, 6))
+        return button
 
     def choose_data(self):
         d = filedialog.askdirectory(parent=self, title="Where should the data folder be?",
                                     initialdir=self.layout.data.parent, mustexist=False)
         if d:
             self.layout.set_data(d)
-            self.data_var.set(str(self.layout.data))
-            self._write(f"Data folder set to {self.layout.data}")
+            self._report_data()
             if self.on_populated:
                 self.on_populated()  # the files the app shows come from the new folder
 
@@ -82,68 +108,92 @@ class PopulateDialog(tk.Toplevel):
                                     initialdir=self.layout.sources, mustexist=True)
         if d:
             self.layout.set_sources(d)
-            self.sources_var.set(str(self.layout.sources))
-            self._write(f"Sources folder set to {self.layout.sources}")
             self.report_sources()
 
     def report_sources(self):
-        found, missing, broken, extra = Populator(self.layout).check_sources()
-        self._write(f"Sources check: {len(found)} found, {len(missing)} missing"
-                    + (f", {len(broken)} unreadable" if broken else ""))
-        for label, names in (("  found:     ", found), ("  MISSING:   ", missing),
-                             ("  UNREADABLE:", broken), ("  not needed:", extra)):
-            for n in names:
-                self._write(f"{label} {n}")
+        self.sources_var.set(str(self.layout.sources))
+        populator = Populator(self.layout)
+        self.found, _missing, broken, extra = populator.check_sources()
+        self.table.delete(*self.table.get_children())
+        for name in populator.plan:
+            if name in self.found:
+                status, problem = "Ready to extract", False
+            elif name in broken:
+                status, problem = "Damaged, download again", True
+            elif name == REQUIRED:
+                status, problem = "Missing (needed to play)", True
+            else:
+                status, problem = "Missing (optional)", False
+            self.table.insert("", "end", iid=name, text=CONTENTS.get(name, name),
+                              values=(name, status), tags=("problem",) if problem else ())
+        summary = f"{len(self.found)} of {len(populator.plan)} zips ready."
+        if extra:
+            summary += f" Ignored: {', '.join(extra)}"
+        self.summary.configure(text=summary)
+        self.extract_btn.set_enabled(bool(self.found) and not self.busy)
 
-    def _write(self, text):
-        self.log.configure(state="normal")
-        self.log.insert("end", text + "\n")
-        self.log.see("end")
-        self.log.configure(state="disabled")
+    def _report_data(self):
+        self.data_var.set(str(self.layout.data))
+        has_games = any(p.is_file() for p in self.layout.games.rglob("*"))
+        self.status.configure(text="This folder already has games. Extracting again adds only "
+                              "new or changed files." if has_games else
+                              "This folder has no games yet.")
 
-    def _drain(self):
-        try:
-            while True:
-                item = self.lines.get_nowait()
-                if item is None:
-                    self._set_busy(False)
-                    if self._populating and self.on_populated:
-                        self.on_populated()
-                    self._populating = False
-                else:
-                    self._write(item)
-        except queue.Empty:
-            pass
-        self.after(100, self._drain)
+    def _set_status(self, name, text, problem=False):
+        self.table.set(name, "status", text)
+        self.table.item(name, tags=("problem",) if problem else ())
+        self.table.see(name)
 
     def _set_busy(self, busy):
         self.busy = busy
-        state = ["disabled"] if busy else ["!disabled"]
-        self.create_btn.state(state)
-        self.populate_btn.state(state)
+        for button in (self.sources_btn, self.data_btn):
+            button.state(["disabled" if busy else "!disabled"])
+        self.extract_btn.set_enabled(not busy and bool(self.found))
 
-    def _run(self, work):
-        self._set_busy(True)
+    def _drain(self):
+        while not self.events.empty():
+            call, args = self.events.get()
+            call(*args)
+        self.after(100, self._drain)
 
-        def target():
-            try:
-                work()
-            except Exception as e:  # report in the log instead of dying silently
-                self.lines.put(f"Error: {e}")
-            self.lines.put(None)
-        threading.Thread(target=target, daemon=True).start()
-
-    def create_folders(self):
-        def work():
-            DataAudit(self.layout, self.repo).make_folders()
-            self.lines.put(f"Folder structure created under {self.layout.data}")
-        self._write("Creating folder structure…")
-        self._run(work)
+    def _finish(self, text):
+        self._set_busy(False)
+        self.status.configure(text=text)
+        if self.on_populated:
+            self.on_populated()
 
     def populate(self):
+        self._set_busy(True)
+        self.status.configure(text="Extracting. This can take several minutes.")
+        names = list(self.found)
+
+        def post(call, *args):
+            self.events.put((call, args))
+
         def work():
-            Populator(self.layout, log=self.lines.put).run()
-            self.lines.put("Done.")
-        self._write("Populating from sources/…")
-        self._populating = True
-        self._run(work)
+            warnings, failed = [], 0
+            try:
+                repo = GameRepository(self.layout.db_path)  # SQLite objects stay in their thread
+                try:
+                    DataAudit(self.layout, repo).make_folders()
+                finally:
+                    repo.close()
+                populator = Populator(self.layout, log=warnings.append)
+                for name in names:
+                    post(self._set_status, name, "Extracting…")
+                    try:
+                        new, same = populator.extract(self.layout.sources / name,
+                                                      *populator.plan[name])
+                    except Exception as e:  # one bad zip must not stop the others
+                        failed += 1
+                        post(self._set_status, name, f"Failed: {e}", True)
+                    else:
+                        post(self._set_status, name, f"Done: {new} added, {same} already there")
+                text = f"Finished, but {failed} zip(s) failed." if failed else "Finished."
+                if warnings:
+                    text += f" Skipped {len(warnings)} unsafe file path(s)."
+            except Exception as e:  # report in the window instead of dying silently
+                text = f"Could not extract: {e}"
+            post(self._finish, text)
+
+        threading.Thread(target=work, daemon=True).start()

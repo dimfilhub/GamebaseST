@@ -13,7 +13,7 @@ class TextTab(ttk.Frame):
         """With hang_chars set, long lines are wrapped at path separators and the
         continuation lines are indented by that many characters (under a label column)."""
         super().__init__(parent)
-        self.text = tk.Text(self, wrap="word", height=10, state="disabled", padx=6, pady=6)
+        self.text = tk.Text(self, wrap="word", height=4, state="disabled", padx=6, pady=6)
         self.font = tkfont.Font(font=self.text.cget("font"))
         self.hang_chars = hang_chars
         self.content = ""
@@ -68,7 +68,7 @@ class ExtrasTab(ttk.Frame):
     def __init__(self, parent, on_select, on_open):
         super().__init__(parent)
         self.files = {}  # tree item id -> Path
-        self.tree = ttk.Treeview(self, columns=("file",), selectmode="browse")
+        self.tree = ttk.Treeview(self, columns=("file",), selectmode="browse", height=4)
         self.tree.heading("#0", text="Name")
         self.tree.heading("file", text="File")
         self.tree.column("#0", width=200)
@@ -116,16 +116,16 @@ class InfoTabs(ttk.Notebook):
     def show_game(self, game, details, assets):
         d = details
         fields = [
-            ("Name", d.name), ("Year", year_text(d.year)),
+            ("Year", year_text(d.year)),
             ("Publisher", d.publisher), ("Developer", d.developer),
             ("Programmer", d.programmer), ("Artist", d.artist),
             ("Musician", d.musician), ("Genre", d.genre), ("Language", d.language),
             ("License", d.license), ("Cracker", d.cracker), ("Players", d.players),
             ("Link", f"{clean(d.weblink_name)} {clean(d.weblink_url)}"),
-            ("Game file", assets.game_file(game)),
-            ("Screenshot", assets.screenshot(game)),
-            ("Music", assets.music(game)),
         ]
+        files = [("Game file", assets.game_file(game)), ("Screenshot", assets.screenshot(game)),
+                 ("Music", assets.music(game))]
+        fields += [(label, path.name) for label, path in files if path]
         lines = [f"{k + ':':<{self.LABEL_WIDTH}}{clean(v)}" for k, v in fields if clean(v)]
         self.info.set("\n".join(lines))
         self.notes.set(d.notes or "(no notes)")

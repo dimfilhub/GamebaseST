@@ -1,3 +1,4 @@
+import math
 from tkinter import ttk
 
 from PIL import Image, ImageOps, ImageTk
@@ -11,7 +12,7 @@ PLACEHOLDER_CREDIT = ('Photo: "Atari 1040 ST FM with a monochrome monitor" by Fe
 
 # Preview area as a fraction of the window, so it follows the window size.
 WIDTH_FRACTION = 0.35
-HEIGHT_FRACTION = 0.46        # upper limit on the height
+HEIGHT_FRACTION = 0.34        # upper limit on the height
 ASPECT = 8 / 5                # Atari ST screenshots: 320x200 / 640x400
 
 
@@ -26,6 +27,7 @@ class ImagePreview(ttk.Frame):
         self.label.pack(fill="both", expand=True)
         self._photo = None  # keep reference to avoid GC
         self._path = None
+        self._pixel_art = False
         self._logo = False  # showing the Atari logo (nothing selected)
 
     def fit_to_window(self, window_width, window_height):
@@ -37,7 +39,7 @@ class ImagePreview(ttk.Frame):
             return False
         self.size = size
         self.configure(width=size[0], height=size[1])
-        self.show_placeholder() if self._logo else self.show(self._path)
+        self.show_placeholder() if self._logo else self.show(self._path, self._pixel_art)
         return True
 
     def show_placeholder(self):
@@ -52,8 +54,8 @@ class ImagePreview(ttk.Frame):
         self._photo = ImageTk.PhotoImage(image)
         self.label.configure(image=self._photo, text="")
 
-    def show(self, path):
-        self._logo, self._path = False, path
+    def show(self, path, pixel_art=False):
+        self._logo, self._path, self._pixel_art = False, path, pixel_art
         if not (path and path.is_file()):
             self._photo = None
             self.label.configure(image="", text="(no image)")
@@ -61,6 +63,10 @@ class ImagePreview(ttk.Frame):
         try:
             with Image.open(path) as im:
                 im = im.convert("RGB")
+                if pixel_art:
+                    # whole-number nearest upscale first: hard, evenly sized pixels at any size
+                    k = math.ceil(min(self.size[0] / im.width, self.size[1] / im.height))
+                    im = im.resize((im.width * k, im.height * k), Image.NEAREST)
                 # contain() scales up as well as down, keeping the aspect ratio
                 im = ImageOps.contain(im, self.size, Image.LANCZOS)
                 self._photo = ImageTk.PhotoImage(im)

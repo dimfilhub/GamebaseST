@@ -19,24 +19,10 @@ class DataAudit:
             if p and len(p.relative_to(layout.data).parts) <= 4:
                 p.parent.mkdir(parents=True, exist_ok=True)
 
-    def startup_problem(self):
-        """Create the folder tree; return a message if the data still needs populating, else None."""
-        layout = self.layout
-        try:
-            self.make_folders()
-        except OSError as e:
-            return f"Cannot create the data folders under:\n{layout.data}\n\n{e}"
-        if any(p.is_file() for p in layout.games.rglob("*")):
-            return None
-        zips = sorted(layout.sources.glob("*.zip")) if layout.sources.is_dir() else []
-        if zips:
-            return (f"No game files found in:\n{layout.games}\n\n"
-                    f"{len(zips)} zip(s) are waiting in sources/. Run:\n    python3 populate.py")
-        return (f"No game files found in:\n{layout.games}\n\n"
-                "Put the source zips in sources/ and run:\n    python3 populate.py\n\n"
-                "The sources are available from the GameBase ST project on the AtariAge forum:\n"
-                "https://forums.atariage.com/topic/320777-gamebase-st/\n"
-                "All credit goes to the GameBase ST project and its contributors.")
+    def needs_populating(self):
+        """Create the folder tree; True if there are no game files yet. Raises OSError."""
+        self.make_folders()
+        return not any(p.is_file() for p in self.layout.games.rglob("*"))
 
     def missing(self, limit=None):
         """Yield (GA_Id, kind, path) for referenced files not present on disk."""

@@ -1,29 +1,42 @@
+import tkinter as tk
 from tkinter import ttk
 
-
-BUTTON_WIDTH = 24  # in characters; sets the width of the whole column
+from ui.style import DefaultButton
 
 
 class ActionButtons(ttk.Frame):
-    """Column of buttons next to the preview. `commands` maps button key -> callable."""
+    """View switch and game actions under the preview. `commands` maps button key -> callable."""
 
     def __init__(self, parent, commands):
         super().__init__(parent)
-        specs = [("shot", "Screenshot"), ("cover", "Cover"), ("game", "Reveal game file"),
-                 ("launch", "Launch in Hatari"),
-                 ("standalone", "Create standalone app…")]
+        self.view = tk.StringVar(self)  # "shot", "cover" or "" (another image)
         self.buttons = {}
-        for key, text in specs:
-            b = ttk.Button(self, text=text, width=BUTTON_WIDTH, command=commands[key])
-            b.pack(fill="x", pady=(0, 4))
+
+        views = ttk.Frame(self)
+        views.pack(fill="x")
+        views.columnconfigure((0, 1), weight=1, uniform="views")
+        for column, (key, text) in enumerate((("shot", "Screenshot"), ("cover", "Cover"))):
+            b = ttk.Radiobutton(views, text=text, value=key, variable=self.view,
+                                style="Segment.Toolbutton", command=commands[key])
+            b.grid(row=0, column=column, sticky="ew")
             self.buttons[key] = b
-        ttk.Button(self, text="Quit", style="quit.TButton", width=BUTTON_WIDTH,
-                   command=commands["quit"]).pack(side="bottom", fill="x")
-        ttk.Button(self, text="Settings…", width=BUTTON_WIDTH,
-                   command=commands["settings"]).pack(side="bottom", fill="x", pady=(0, 4))
-        ttk.Button(self, text="Populate folders…", width=BUTTON_WIDTH,
-                   command=commands["populate"]).pack(side="bottom", fill="x", pady=(0, 4))
+
+        self._launch = DefaultButton(self, text="Launch in Hatari", command=commands["launch"])
+        self._launch.pack(fill="x", pady=6)
+        self.buttons["launch"] = self._launch.button
+
+        row = ttk.Frame(self)
+        row.pack(fill="x")
+        row.columnconfigure((0, 1), weight=1, uniform="actions")
+        for column, (key, text) in enumerate((("game", "Show file"),
+                                              ("standalone", "Create standalone app…"))):
+            b = ttk.Button(row, text=text, command=commands[key])
+            b.grid(row=0, column=column, sticky="ew", padx=(0, 3) if column == 0 else (3, 0))
+            self.buttons[key] = b
 
     def set_enabled(self, **states):
         for key, enabled in states.items():
-            self.buttons[key].state(["!disabled" if enabled else "disabled"])
+            if key == "launch":
+                self._launch.set_enabled(enabled)
+            else:
+                self.buttons[key].state(["!disabled" if enabled else "disabled"])

@@ -9,7 +9,7 @@ The app does not ship the game files. You supply the GameBase ST source zips, an
 - **Browse and filter** the game list by year, publisher, genre and more, using the dropdown filters.
 - **Game details**: the *Info* tab (publisher, developer, programmer, artist, musician, genre, language, players, rating, controls, version…), the *Notes* tab (comments and memo) and the *Extras* tab (manuals, maps, solutions, reviews and so on, with missing files marked).
 - **Preview**: switch between the in-game screenshot and the front cover (a generated cover, or the front box scan).
-- **Action buttons**: *Screenshot*, *Cover*, *Reveal game file* (show the zip in Finder/Explorer), *Launch in Hatari*, and *Create standalone app…*.
+- **Action buttons**: a *Screenshot* / *Cover* switch under the preview, *Launch in Hatari*, *Show file* (show the zip in Finder/Explorer) and *Create standalone app…*.
 - **Launch in Hatari**: extracts the game's disk image(s) (`.st`, `.msa`, `.stx`, `.dim`, `.ipf`, `.ctr`, `.raw`) from its zip into `data/cache/run/<id>`, then starts Hatari as an Atari ST with 1 MB of RAM and the TOS image in `data/hatari/tos.img`. It runs fullscreen on a TV monitor, and if the zip holds two disks they are loaded as drives A and B.
 
 ## Screenshots
@@ -41,11 +41,11 @@ The app does not ship the game files. You supply the GameBase ST source zips, an
 ## Using the app
 
 - **Search**: type in the *Search* field above the list to filter games by name as you type. Click **Clear** to empty the field and show all games again.
-- **Filters**: the dropdowns below the search box narrow the list by year, publisher, genre and more. They combine with the search text.
+- **Filters**: the dropdowns next to the search box narrow the list by year, publisher, genre and more. They combine with the search text.
 - **Selecting a game**: click a game in the list to see its screenshot, details and extras. Buttons are greyed out when the matching file is missing.
 - **Launching a game**: select it and click **Launch in Hatari**, or double-click it in the list. Hatari must be installed (see *Settings*), and the game's zip must be present in the data folder.
 - **Create standalone app…**: bundles the selected game into an app for the operating system you are running, with Hatari, a TOS image (you choose EmuTOS or your own original TOS, after a copyright notice that makes you fully responsible for what you share), the game's disk image(s), your joystick settings, and the game's screenshot as a splash screen and icon. macOS gives `<Game>.app`; Windows and Linux give a `<Game>` folder with the executable in it (zip it to share). Game saves are kept in the user's data folder (`~/Library/Application Support`, `%APPDATA%` or `~/.local/share`). Requirements: [PyInstaller](https://pyinstaller.org/) (`pip install pyinstaller pillow`) in the Python that runs GamebaseST; it cannot cross-compile, so build on the OS you are targeting. EmuTOS is taken from your Hatari install (the free image shipped with Hatari for macOS and Windows) or from `data/hatari/emutos.img`; your own `data/hatari/tos.img` is only bundled if you pick it in the dialog. On macOS the app is ad-hoc signed, so on another Mac the first launch needs right-click → Open. On Linux only the `hatari` binary is bundled, so the target needs SDL2 installed.
-- **Other buttons**: **Populate folders…** extracts the source zips, **Settings…** configures the controller, Hatari and data folder, and **Quit** closes the app.
+- **Menus**: **Gamebase > Populate folders…** extracts the source zips, and **Options > Settings…** configures the controller, Hatari and data folder. Close the window to quit.
 
 ## Requirements
 
@@ -99,11 +99,11 @@ You don't need every zip. Missing ones are skipped, and the related files show u
 
 ### 2. Extract them
 
-**From the app:** click **Populate folders…**.
+**From the app:** choose **Gamebase > Populate folders…**.
 
-1. Optionally pick a different *Data folder* and *Sources folder* with **Browse…**. The dialog checks the sources folder straight away and lists each expected zip as found, MISSING, UNREADABLE or not needed.
-2. Click **Create Folder Structure** to create the empty `data/` tree.
-3. Click **Populate folders** to extract the zips. Progress appears in the log.
+1. **Get the source zips**: pick the folder holding them with **Browse…**. The table lists every expected zip as ready, missing or damaged.
+2. **Choose the data folder**: keep the default or pick another with **Browse…**.
+3. **Extract**: click **Extract zips**. The folders are created as needed and each zip's status updates as it is extracted.
 
 **From the command line:**
 
@@ -115,13 +115,13 @@ python data_audit.py           # just create the folder tree
 
 Re-running is safe. Files that already exist with the same size are skipped, and unsafe zip paths are ignored.
 
-On first start, if `data/games` holds no files, the app tells you the data needs populating.
+At startup, if `data/games` holds no files, the app opens the *Populate folders* window.
 
 Names are matched case-insensitively and ignore macOS/Windows Unicode differences, so a collection extracted on one OS works on another.
 
 ## Settings
 
-Open **Settings…** from the main window. Everything is saved in `config.json` next to the app.
+Choose **Options > Settings…**. Everything is saved in `config.json` next to the app.
 
 | Setting | What it does |
 | --- | --- |

@@ -22,6 +22,7 @@ from ui.populate_dialog import PopulateDialog
 from ui.settings_dialog import SettingsDialog
 from ui.standalone_dialog import StandaloneDialog
 from ui.style import BACKGROUND_COLOR, AppStyle
+from ui.title_bar import TitleBar
 from update_check import UpdateChecker
 
 APP_NAME = "GamebaseST Browser and Player"
@@ -67,9 +68,14 @@ class App(tk.Tk):
             pass  # a missing icon is not worth stopping for
 
     def _check_data(self):
-        problem = DataAudit(self.layout, self.repo).startup_problem()
-        if problem:
-            messagebox.showwarning("Data folder", problem, parent=self)
+        try:
+            empty = DataAudit(self.layout, self.repo).needs_populating()
+        except OSError as e:
+            messagebox.showwarning("Data folder", f"Cannot create the data folders under:\n"
+                                   f"{self.layout.data}\n\n{e}", parent=self)
+            return
+        if empty:
+            self.open_populate()
 
     def _maximize(self):
         """Fill the available screen area (menu bar / taskbar excluded), not true fullscreen."""
@@ -110,7 +116,7 @@ class App(tk.Tk):
                        on_populate=self.open_populate, locator=self.locator)
 
     def open_populate(self):
-        PopulateDialog(self, self.layout, self.repo, on_populated=self.refresh_games)
+        PopulateDialog(self, self.layout, on_populated=self.refresh_games)
 
     def refresh_games(self):
         self.game_list.reload(self.repo.list_games())
@@ -123,23 +129,27 @@ class App(tk.Tk):
                                        on_select=self.on_select, on_activate=self.launch)
         paned.add(self.game_list, weight=1)
 
-        # Below the list: preview + buttons on the left, game info tabs on the right.
+        # Below the list: preview + actions on the left, game info window on the right.
         bottom = ttk.Frame(paned, padding=6)
         paned.add(bottom, weight=0)
-        self.preview = ImagePreview(bottom)
-        self.preview.pack(side="left", anchor="n")
-        self.buttons = ActionButtons(bottom, {
+        left = ttk.Frame(bottom)
+        left.pack(side="left", anchor="n", padx=(0, 8))
+        self.preview = ImagePreview(left)
+        self.preview.pack()
+        self.buttons = ActionButtons(left, {
             "shot": self.show_screenshot, "cover": self.show_cover,
             "game": self.reveal_game,
             "launch": self.launch, "standalone": self.create_standalone,
-            "populate": self.open_populate, "settings": self.open_settings,
-            "quit": self.destroy,
         })
-        self.buttons.pack(side="left", fill="y", padx=8)
+        self.buttons.pack(fill="x")
 
-        self.tabs = InfoTabs(bottom, on_extra_select=self.on_extra_select,
+        info = ttk.Frame(bottom)
+        info.pack(side="left", fill="both", expand=True)
+        self.title_bar = TitleBar(info)
+        self.title_bar.pack(fill="x", pady=(0, 4))
+        self.tabs = InfoTabs(info, on_extra_select=self.on_extra_select,
                              on_extra_open=self.os.open)
-        self.tabs.pack(side="left", fill="both", expand=True)
+        self.tabs.pack(fill="both", expand=True)
 
         self._show_nothing()
         self._paned, self._bottom = paned, bottom
@@ -153,7 +163,9 @@ class App(tk.Tk):
             self.after_idle(self._place_sash)
 
     def _place_sash(self):
-        self._paned.sashpos(0, max(200, self._paned.winfo_height() - self._bottom.winfo_reqheight()))
+        self.update_idletasks()  # the new preview size must reach reqheight first
+        sash = 8  # the sash takes its height out of the bottom pane
+        self._paned.sashpos(0, max(200, self._paned.winfo_height() - self._bottom.winfo_reqheight() - sash))
 
     # ---------- selection ----------
     def on_select(self, game):
@@ -162,6 +174,7 @@ class App(tk.Tk):
             self._show_nothing()
             return
         details = self.repo.details(game.id)
+        self.title_bar.set(game.name)
         self.tabs.show_game(game, details, self.assets)
         has_zip = exists(self.assets.game_file(game))
         has_shot = exists(self.assets.screenshot(game))
@@ -177,6 +190,8 @@ class App(tk.Tk):
     def _show_nothing(self):
         """No game selected: empty the panels and show the Atari ST photo with its credit."""
         self.current = None
+        self.title_bar.set("GamebaseST")
+        self.buttons.view.set("")
         self.tabs.clear()
         self.tabs.info.set(PLACEHOLDER_CREDIT)
         self.buttons.set_enabled(**{k: False for k in self.buttons.buttons})
@@ -184,13 +199,17 @@ class App(tk.Tk):
 
     # ---------- images ----------
     def show_cover(self):
+        self.buttons.view.set("cover")
         self.preview.show(self.assets.cover(self.current) if self.current else None)
 
     def show_screenshot(self):
-        self.preview.show(self.assets.screenshot(self.current) if self.current else None)
+        self.buttons.view.set("shot")
+        self.preview.show(self.assets.screenshot(self.current) if self.current else None,
+                          pixel_art=True)
 
     def on_extra_select(self, path):
         if path.suffix.lower() in IMAGE_EXTS:
+            self.buttons.view.set("")
             self.preview.show(path)
 
     # ---------- actions ----------

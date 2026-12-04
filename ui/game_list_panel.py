@@ -2,6 +2,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from ui.filter_box import FilterBox
+from ui.style import PAPER
 
 
 class GameListPanel(ttk.Frame):
@@ -20,27 +21,24 @@ class GameListPanel(ttk.Frame):
     def _build(self):
         self.search = tk.StringVar()
         self.search.trace_add("write", lambda *_: self.refresh())
+        # Search, the dropdown filters and Clear share one row.
         row = ttk.Frame(self)
-        row.pack(fill="x")
-        ttk.Label(row, text="Search:").pack(side="left")
-        ttk.Entry(row, textvariable=self.search).pack(side="left", fill="x", expand=True, padx=(4, 0))
-        ttk.Button(row, text="Clear", width=6,
-                   command=self.clear_filters).pack(side="left", padx=(4, 0))
-
-        # Two rows of dropdown filters; the second column lines up in both rows.
-        filt = ttk.Frame(self)
-        filt.pack(fill="x", pady=4)
-        filt.columnconfigure((0, 1), weight=1, uniform="filters")
+        row.pack(fill="x", pady=(0, 6))
+        ttk.Label(row, text="Search:").grid(row=0, column=0)
+        ttk.Entry(row, textvariable=self.search).grid(row=0, column=1, sticky="ew", padx=(4, 0))
+        row.columnconfigure(1, weight=2)
         self.filters = [
-            FilterBox(filt, "Genre:", "genre_text", self.refresh, column_width=110),
-            FilterBox(filt, "Year:", "year_text", self.refresh, width=8,
+            FilterBox(row, "Genre:", "genre_text", self.refresh, column_width=110),
+            FilterBox(row, "Year:", "year_text", self.refresh, width=6,
                       column_width=50, anchor="center"),
-            FilterBox(filt, "Publisher:", "publisher_text", self.refresh, column_width=130),
-            FilterBox(filt, "Developer:", "developer_text", self.refresh, column_width=130),
+            FilterBox(row, "Publisher:", "publisher_text", self.refresh, column_width=130),
+            FilterBox(row, "Developer:", "developer_text", self.refresh, column_width=130),
         ]
-        for i, box in enumerate(self.filters):
-            box.grid(row=i // 2, column=i % 2, sticky="ew", padx=(0, 8) if i % 2 == 0 else 0,
-                     pady=(0, 3))
+        for column, box in enumerate(self.filters, start=2):
+            box.grid(row=0, column=column, sticky="ew", padx=(10, 0))
+            row.columnconfigure(column, weight=0 if box.attribute == "year_text" else 1)
+        ttk.Button(row, text="Clear", width=6, command=self.clear_filters).grid(
+            row=0, column=len(self.filters) + 2, padx=(10, 0))
 
         # The count label is packed before the tree so it stays visible at the bottom.
         self.count = ttk.Label(self, anchor="w")
@@ -60,6 +58,8 @@ class GameListPanel(ttk.Frame):
         self.tree.pack(fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self.notify_selection())
         self.tree.bind("<Double-1>", self._double_click)
+        self.empty = ttk.Label(self.tree, background=PAPER,
+                               text="No games match. Clear the filters to see all games.")
 
     def clear_filters(self):
         """Empty the search box and set every dropdown back to (all)."""
@@ -97,6 +97,10 @@ class GameListPanel(ttk.Frame):
                              values=[f.value(g) for f in self.filters])
             n += 1
         self.count.configure(text=f"{n} of {len(self.games)} games")
+        if n == 0 and self.games:
+            self.empty.place(relx=0.5, rely=0.5, anchor="center")
+        else:
+            self.empty.place_forget()
         if had_selection and self.selected() is None:
             self._on_select(None)  # the selected game was filtered out
 
