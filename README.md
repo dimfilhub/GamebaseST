@@ -18,9 +18,9 @@ The app does not ship the game files or the database. You supply the GameBase ST
 
 ![About window](images/screenshots/screenshot-5.jpg)
 
-**Main window with the filter dropdowns**
+**Main window**
 
-![Main window with the filter dropdowns](images/screenshots/screenshot-1.jpg)
+![Main window](images/screenshots/screenshot-1.jpg)
 
 **Searching and selecting a game**
 
